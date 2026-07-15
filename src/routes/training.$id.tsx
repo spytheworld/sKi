@@ -290,7 +290,7 @@ function TrainingSession() {
           <div className="rounded-2xl border border-border bg-card p-5">
             <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">Trains you for</div>
             <ul className="space-y-1.5 text-sm">
-              {personality.useCases.map((u) => (
+              {personality.useCases.map((u: string) => (
                 <li key={u} className="flex gap-2 text-foreground/85"><span className="text-primary">—</span>{u}</li>
               ))}
             </ul>
@@ -299,7 +299,7 @@ function TrainingSession() {
           <div className="rounded-2xl border border-border bg-card p-5">
             <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">Skills developed</div>
             <div className="flex flex-wrap gap-1.5">
-              {personality.skills.map((s) => (
+              {personality.skills.map((s: string) => (
                 <span key={s} className="rounded-full border border-border bg-background px-2.5 py-1 text-xs">{s}</span>
               ))}
             </div>
