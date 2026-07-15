@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { personalities } from "@/lib/personalities";
 
-export const Route = createFileRoute("/training")({
+export const Route = createFileRoute("/training/")({
   head: () => ({
     meta: [
       { title: "Training Hub — Pick your sparring partner | sKi" },
