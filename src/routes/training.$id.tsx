@@ -12,7 +12,10 @@ export const Route = createFileRoute("/training/$id")({
     meta: loaderData
       ? [
           { title: `Spar with ${loaderData.personality.name} | sKi` },
-          { name: "description", content: `Live sparring session with ${loaderData.personality.name}. ${loaderData.personality.archetype}.` },
+          {
+            name: "description",
+            content: `Live sparring session with ${loaderData.personality.name}. ${loaderData.personality.archetype}.`,
+          },
         ]
       : [{ title: "Spar | sKi" }, { name: "robots", content: "noindex" }],
   }),
@@ -21,7 +24,12 @@ export const Route = createFileRoute("/training/$id")({
     <div className="mx-auto max-w-xl px-6 py-32 text-center">
       <h1 className="font-display text-5xl">Unknown personality</h1>
       <p className="mt-3 text-muted-foreground">This sparring partner isn't in the roster.</p>
-      <Link to="/personalities" className="mt-6 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm text-primary-foreground">See the roster</Link>
+      <Link
+        to="/personalities"
+        className="mt-6 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm text-primary-foreground"
+      >
+        See the roster
+      </Link>
     </div>
   ),
 });
@@ -87,12 +95,7 @@ function generateReply(p: Personality, userText: string, turn: number): string {
       "Right, right, sure, but here's what's funny…",
       "Anyway, where were we?",
     ],
-    "silent-judge": [
-      "…",
-      "Mm.",
-      "Go on.",
-      "I see.",
-    ],
+    "silent-judge": ["…", "Mm.", "Go on.", "I see."],
     optimist: [
       "Honestly? I think we're way overthinking this. It's going to work out.",
       "Sure, sure, but focus on the upside for a second — imagine if it does hit.",
@@ -129,10 +132,15 @@ function generateReply(p: Personality, userText: string, turn: number): string {
 function generateCoaching(userText: string): string[] {
   const tips: string[] = [];
   const filler = (userText.match(/\b(um|uh|like|basically|honestly|literally)\b/gi) || []).length;
-  if (filler >= 2) tips.push(`${filler} filler words — pause instead of "${(userText.match(/\b(um|uh|like)\b/i) || ["um"])[0]}".`);
+  if (filler >= 2)
+    tips.push(
+      `${filler} filler words — pause instead of "${(userText.match(/\b(um|uh|like)\b/i) || ["um"])[0]}".`,
+    );
   if (userText.length < 30) tips.push("Short reply — you're letting them lead. Take more space.");
-  if (userText.length > 320) tips.push("Long reply — you're over-explaining. Trim to the sharpest sentence.");
-  if (/^(i think|i feel|maybe|kind of|sort of|i guess)/i.test(userText.trim())) tips.push("Hedging opener — start with the claim, not the qualifier.");
+  if (userText.length > 320)
+    tips.push("Long reply — you're over-explaining. Trim to the sharpest sentence.");
+  if (/^(i think|i feel|maybe|kind of|sort of|i guess)/i.test(userText.trim()))
+    tips.push("Hedging opener — start with the claim, not the qualifier.");
   if (/\?/.test(userText)) tips.push("Nice — you asked a question. Control the frame.");
   if (tips.length === 0) tips.push("Clean rep. Tone reads confident.");
   return tips;
@@ -185,14 +193,20 @@ function TrainingSession() {
             {personality.name.replace("The ", "").charAt(0)}
           </div>
           <div>
-            <div className="font-mono text-xs text-muted-foreground">#{String(personality.number).padStart(2, "0")} · Live spar</div>
+            <div className="font-mono text-xs text-muted-foreground">
+              #{String(personality.number).padStart(2, "0")} · Live spar
+            </div>
             <h1 className="font-display text-3xl md:text-4xl">{personality.name}</h1>
             <p className="text-xs italic text-muted-foreground">"{personality.archetype}"</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <Link to="/training" className="rounded-full border border-border px-4 py-2 text-xs">← All personalities</Link>
-          <button onClick={reset} className="rounded-full bg-secondary px-4 py-2 text-xs">Reset round</button>
+          <Link to="/training" className="rounded-full border border-border px-4 py-2 text-xs">
+            ← All personalities
+          </Link>
+          <button onClick={reset} className="rounded-full bg-secondary px-4 py-2 text-xs">
+            Reset round
+          </button>
         </div>
       </div>
 
@@ -201,7 +215,10 @@ function TrainingSession() {
         <div className="flex h-[70vh] min-h-[540px] flex-col overflow-hidden rounded-3xl border border-border bg-card">
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-6">
             {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div
+                key={i}
+                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+              >
                 <div
                   className={`max-w-[80%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${
                     m.role === "user"
@@ -248,7 +265,9 @@ function TrainingSession() {
                 Send
               </button>
             </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">Enter to send · Shift+Enter for newline</div>
+            <div className="mt-2 text-[11px] text-muted-foreground">
+              Enter to send · Shift+Enter for newline
+            </div>
           </div>
         </div>
 
@@ -259,7 +278,8 @@ function TrainingSession() {
             <ul className="mt-3 space-y-2 text-sm">
               {coaching.map((c, i) => (
                 <li key={i} className="flex gap-2 text-foreground/85">
-                  <span className="text-primary">▸</span>{c}
+                  <span className="text-primary">▸</span>
+                  {c}
                 </li>
               ))}
             </ul>
@@ -274,13 +294,19 @@ function TrainingSession() {
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Difficulty</div>
-                <div className="font-display text-2xl">{difficulty}<span className="text-muted-foreground text-base">/5</span></div>
+                <div className="font-display text-2xl">
+                  {difficulty}
+                  <span className="text-muted-foreground text-base">/5</span>
+                </div>
               </div>
             </div>
             <div className="mt-4">
               <label className="text-xs text-muted-foreground">Adjust intensity</label>
               <input
-                type="range" min={1} max={5} value={difficulty}
+                type="range"
+                min={1}
+                max={5}
+                value={difficulty}
                 onChange={(e) => setDifficulty(Number(e.target.value))}
                 className="mt-1 w-full accent-[oklch(0.72_0.19_42)]"
               />
@@ -288,19 +314,31 @@ function TrainingSession() {
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-5">
-            <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">Trains you for</div>
+            <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">
+              Trains you for
+            </div>
             <ul className="space-y-1.5 text-sm">
               {personality.useCases.map((u: string) => (
-                <li key={u} className="flex gap-2 text-foreground/85"><span className="text-primary">—</span>{u}</li>
+                <li key={u} className="flex gap-2 text-foreground/85">
+                  <span className="text-primary">—</span>
+                  {u}
+                </li>
               ))}
             </ul>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-5">
-            <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">Skills developed</div>
+            <div className="text-xs uppercase tracking-widest text-muted-foreground mb-3">
+              Skills developed
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {personality.skills.map((s: string) => (
-                <span key={s} className="rounded-full border border-border bg-background px-2.5 py-1 text-xs">{s}</span>
+                <span
+                  key={s}
+                  className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
+                >
+                  {s}
+                </span>
               ))}
             </div>
           </div>

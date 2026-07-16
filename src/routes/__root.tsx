@@ -24,7 +24,12 @@ function NotFoundComponent() {
           <p className="mt-2 text-sm text-muted-foreground">
             This page doesn't exist. Even our best negotiator couldn't talk it into being.
           </p>
-          <a href="/" className="mt-6 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">Back home</a>
+          <a
+            href="/"
+            className="mt-6 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground"
+          >
+            Back home
+          </a>
         </div>
       </div>
     </div>
@@ -42,10 +47,22 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="max-w-md text-center">
         <h1 className="font-display text-3xl">This page didn't load</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Something broke on our end. Try again or head home.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Something broke on our end. Try again or head home.
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button onClick={() => { router.invalidate(); reset(); }} className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Try again</button>
-          <a href="/" className="rounded-full border border-border px-4 py-2 text-sm">Go home</a>
+          <button
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
+            className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          >
+            Try again
+          </button>
+          <a href="/" className="rounded-full border border-border px-4 py-2 text-sm">
+            Go home
+          </a>
         </div>
       </div>
     </div>
@@ -58,18 +75,29 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "sKi — Sparring gym for conversation" },
-      { name: "description", content: "Train against 14 AI personalities — skeptics, manipulators, silent judges, negotiators — until difficult people stop scaring you." },
+      {
+        name: "description",
+        content:
+          "Train against 14 AI personalities — skeptics, manipulators, silent judges, negotiators — until difficult people stop scaring you.",
+      },
       { property: "og:title", content: "sKi — Sparring gym for conversation" },
-      { property: "og:description", content: "Duolingo for social skills. Practice hard conversations with AI personalities before they happen for real." },
+      {
+        property: "og:description",
+        content:
+          "Duolingo for social skills. Practice hard conversations with AI personalities before they happen for real.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -81,7 +109,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <head><HeadContent /></head>
+      <head>
+        <HeadContent />
+      </head>
       <body>
         {children}
         <Scripts />

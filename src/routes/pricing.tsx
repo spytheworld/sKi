@@ -1,35 +1,81 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
+type PricingTier = {
+  name: string;
+  price: string;
+  cadence: string;
+  tag: string;
+  features: string[];
+  cta: string;
+  to: string;
+  featured?: boolean;
+};
+
 export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
       { title: "Pricing — sKi" },
-      { name: "description", content: "Free forever plan, Pro for daily training, Teams for companies." },
+      {
+        name: "description",
+        content: "Free forever plan, Pro for daily training, Teams for companies.",
+      },
       { property: "og:title", content: "sKi Pricing" },
-      { property: "og:description", content: "Free forever, Pro at $14/mo, Teams for enterprises." },
+      {
+        property: "og:description",
+        content: "Free forever, Pro at $14/mo, Teams for enterprises.",
+      },
     ],
   }),
   component: Pricing,
 });
 
-const tiers = [
+const tiers: PricingTier[] = [
   {
-    name: "Rookie", price: "$0", cadence: "forever",
+    name: "Rookie",
+    price: "$0",
+    cadence: "forever",
     tag: "For the curious",
-    features: ["3 sparring sessions / week", "4 core personalities", "Post-session summary", "Text-only mode"],
-    cta: "Start free", to: "/training",
+    features: [
+      "3 sparring sessions / week",
+      "4 core personalities",
+      "Post-session summary",
+      "Text-only mode",
+    ],
+    cta: "Start free",
+    to: "/training",
   },
   {
-    name: "Pro", price: "$14", cadence: "per month", featured: true,
+    name: "Pro",
+    price: "$14",
+    cadence: "per month",
+    featured: true,
     tag: "For the serious",
-    features: ["Unlimited sessions", "All 14 personalities", "Live voice coaching", "Progress dashboard & Mastery graphs", "Daily 3-min challenge", "Scenario library"],
-    cta: "Start 7-day trial", to: "/training",
+    features: [
+      "Unlimited sessions",
+      "All 14 personalities",
+      "Live voice coaching",
+      "Progress dashboard & Mastery graphs",
+      "Daily 3-min challenge",
+      "Scenario library",
+    ],
+    cta: "Start 7-day trial",
+    to: "/training",
   },
   {
-    name: "Teams", price: "Custom", cadence: "per seat",
+    name: "Teams",
+    price: "Custom",
+    cadence: "per seat",
     tag: "For companies",
-    features: ["Everything in Pro", "Team dashboard & benchmarks", "Custom scenarios", "SSO & SAML", "Manager reporting", "Dedicated CSM"],
-    cta: "Talk to sales", to: "/about",
+    features: [
+      "Everything in Pro",
+      "Team dashboard & benchmarks",
+      "Custom scenarios",
+      "SSO & SAML",
+      "Manager reporting",
+      "Dedicated CSM",
+    ],
+    cta: "Talk to sales",
+    to: "/about",
   },
 ];
 
@@ -70,7 +116,8 @@ function Pricing() {
             <ul className="mt-8 space-y-3 text-sm">
               {t.features.map((f) => (
                 <li key={f} className="flex gap-2 text-foreground/85">
-                  <span className="text-primary">✓</span>{f}
+                  <span className="text-primary">✓</span>
+                  {f}
                 </li>
               ))}
             </ul>
@@ -96,9 +143,18 @@ function Pricing() {
         <div className="grid gap-4 md:grid-cols-2">
           {[
             ["Can I cancel anytime?", "Yes. One click, no calls, no forms. Your progress stays."],
-            ["Do you really use AI?", "Yes — every personality is powered by a fine-tuned model with guardrails so the roleplay stays useful, not cruel."],
-            ["Is my data private?", "Sessions are yours. We don't train shared models on your conversations."],
-            ["What about voice?", "Pro includes voice mode with tone, tempo, and filler-word analysis."],
+            [
+              "Do you really use AI?",
+              "Yes — every personality is powered by a fine-tuned model with guardrails so the roleplay stays useful, not cruel.",
+            ],
+            [
+              "Is my data private?",
+              "Sessions are yours. We don't train shared models on your conversations.",
+            ],
+            [
+              "What about voice?",
+              "Pro includes voice mode with tone, tempo, and filler-word analysis.",
+            ],
           ].map(([q, a]) => (
             <div key={q} className="rounded-2xl border border-border bg-card p-6">
               <div className="font-display text-xl">{q}</div>

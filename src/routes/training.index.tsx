@@ -1,23 +1,31 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { personalities } from "@/lib/personalities";
+import { scenarios } from "@/lib/scenarios";
+import { Mic, Zap, BookOpen, ChevronRight } from "lucide-react";
 
 export const Route = createFileRoute("/training/")({
   head: () => ({
     meta: [
-      { title: "Training Hub — Pick your sparring partner | sKi" },
-      { name: "description", content: "Choose a personality, set difficulty, and start a live sparring session." },
+      { title: "Training Dashboard | sKi" },
+      {
+        name: "description",
+        content:
+          "Your daily sparring dashboard. Complete challenges, browse scenarios, and warm up your voice.",
+      },
     ],
   }),
   component: TrainingHub,
 });
 
 function TrainingHub() {
+  // Grab a few curated scenarios for the dashboard
+  const featuredScenarios = scenarios.slice(0, 4);
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-16 md:py-24">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <div className="text-xs uppercase tracking-[0.25em] text-primary">Training hub</div>
-          <h1 className="mt-3 font-display text-6xl md:text-7xl">Who are you sparring today?</h1>
+          <h1 className="mt-3 font-display text-6xl md:text-7xl">Ready to spar?</h1>
         </div>
         <div className="rounded-2xl border border-border bg-card px-5 py-3 text-sm">
           <div className="text-xs uppercase tracking-widest text-muted-foreground">Streak</div>
@@ -30,44 +38,112 @@ function TrainingHub() {
         <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-primary/30 blur-3xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div className="max-w-xl">
-            <div className="text-xs uppercase tracking-widest text-primary">Daily challenge · 3 min</div>
+            <div className="text-xs uppercase tracking-widest text-primary">
+              Daily challenge · 5 minutes
+            </div>
             <h2 className="mt-2 font-display text-3xl md:text-4xl">
-              Convince the Skeptic that your idea isn't a rerun of something they've already dismissed.
+              Convince the Skeptic that your idea isn't a rerun of something they've already
+              dismissed.
             </h2>
           </div>
-          <Link to="/training/$id" params={{ id: "skeptic" }} className="inline-flex h-12 items-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground">
+          <Link
+            to="/training/$id"
+            params={{ id: "skeptic" }}
+            className="inline-flex h-12 items-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5"
+          >
             Take the challenge →
           </Link>
         </div>
       </div>
 
-      {/* grid */}
-      <div className="mt-16">
-        <h3 className="font-display text-3xl mb-6">All personalities</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {personalities.map((p) => (
-            <Link
-              key={p.id}
-              to="/training/$id"
-              params={{ id: p.id }}
-              className="group relative rounded-2xl border border-border bg-card p-6 transition hover:-translate-y-1 hover:border-primary/60"
-            >
-              <div className="flex items-start justify-between">
-                <div className="font-mono text-xs text-muted-foreground">#{String(p.number).padStart(2, "0")}</div>
-                {p.premium && <span className="rounded-full border border-primary/50 px-2 py-0.5 text-[10px] uppercase tracking-widest text-primary">Pro</span>}
-              </div>
-              <h4 className="mt-4 font-display text-2xl">{p.name}</h4>
-              <p className="mt-1 text-xs italic text-muted-foreground">"{p.archetype}"</p>
-              <div className="mt-6 flex items-center justify-between">
-                <div className="flex gap-0.5">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className={`h-1 w-3 rounded-full ${i < p.difficulty ? "bg-primary" : "bg-border"}`} />
-                  ))}
+      <div className="mt-16 grid gap-12 lg:grid-cols-3">
+        {/* Recommended Scenarios */}
+        <div className="lg:col-span-2">
+          <div className="mb-6 flex items-center justify-between">
+            <h3 className="font-display text-3xl">Recommended Scenarios</h3>
+            <Link to="/scenarios" className="text-sm text-primary hover:underline">
+              View all 100
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {featuredScenarios.map((scenario) => (
+              <Link
+                key={scenario.id}
+                to="/scenarios/$id"
+                params={{ id: scenario.id }}
+                className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition hover:-translate-y-1 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5"
+              >
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    {scenario.category}
+                  </div>
+                  <h4 className="mt-2 font-display text-2xl group-hover:text-primary transition-colors">
+                    {scenario.title}
+                  </h4>
+                  <p className="mt-2 text-xs text-muted-foreground line-clamp-3">
+                    {scenario.briefing}
+                  </p>
                 </div>
-                <span className="text-xs uppercase tracking-widest text-primary opacity-0 transition group-hover:opacity-100">Spar →</span>
+                <div className="mt-4 flex items-center gap-1 text-xs font-medium text-primary opacity-0 transition group-hover:opacity-100">
+                  Enter scenario{" "}
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div>
+          <h3 className="font-display text-3xl mb-6">Training Regimen</h3>
+          <div className="grid gap-3">
+            <Link
+              to="/vocal-coach"
+              className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition hover:-translate-y-1 hover:border-primary/50"
+            >
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
+                <Mic className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm group-hover:text-primary transition-colors">
+                  Vocal Warm-up
+                </h4>
+                <p className="text-xs text-muted-foreground">Prepare your voice before sparring</p>
               </div>
             </Link>
-          ))}
+
+            <Link
+              to="/personalities"
+              className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition hover:-translate-y-1 hover:border-primary/50"
+            >
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
+                <Zap className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm group-hover:text-primary transition-colors">
+                  Free Sparring
+                </h4>
+                <p className="text-xs text-muted-foreground">Pick any personality to chat with</p>
+              </div>
+            </Link>
+
+            <Link
+              to="/scenarios"
+              className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition hover:-translate-y-1 hover:border-primary/50"
+            >
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
+                <BookOpen className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm group-hover:text-primary transition-colors">
+                  Browse Scenarios
+                </h4>
+                <p className="text-xs text-muted-foreground">
+                  Find specific situations to practice
+                </p>
+              </div>
+            </Link>
+          </div>
         </div>
       </div>
     </div>

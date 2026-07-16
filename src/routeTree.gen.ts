@@ -9,13 +9,22 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as VocalCoachRouteImport } from './routes/vocal-coach'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PersonalitiesRouteImport } from './routes/personalities'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TrainingIndexRouteImport } from './routes/training.index'
+import { Route as ScenariosIndexRouteImport } from './routes/scenarios.index'
 import { Route as TrainingIdRouteImport } from './routes/training.$id'
+import { Route as ScenariosIdRouteImport } from './routes/scenarios.$id'
 
+const VocalCoachRoute = VocalCoachRouteImport.update({
+  id: '/vocal-coach',
+  path: '/vocal-coach',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -24,6 +33,11 @@ const PricingRoute = PricingRouteImport.update({
 const PersonalitiesRoute = PersonalitiesRouteImport.update({
   id: '/personalities',
   path: '/personalities',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -41,35 +55,57 @@ const TrainingIndexRoute = TrainingIndexRouteImport.update({
   path: '/training/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScenariosIndexRoute = ScenariosIndexRouteImport.update({
+  id: '/scenarios/',
+  path: '/scenarios/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrainingIdRoute = TrainingIdRouteImport.update({
   id: '/training/$id',
   path: '/training/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScenariosIdRoute = ScenariosIdRouteImport.update({
+  id: '/scenarios/$id',
+  path: '/scenarios/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
   '/personalities': typeof PersonalitiesRoute
   '/pricing': typeof PricingRoute
+  '/vocal-coach': typeof VocalCoachRoute
+  '/scenarios/$id': typeof ScenariosIdRoute
   '/training/$id': typeof TrainingIdRoute
+  '/scenarios/': typeof ScenariosIndexRoute
   '/training/': typeof TrainingIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
   '/personalities': typeof PersonalitiesRoute
   '/pricing': typeof PricingRoute
+  '/vocal-coach': typeof VocalCoachRoute
+  '/scenarios/$id': typeof ScenariosIdRoute
   '/training/$id': typeof TrainingIdRoute
+  '/scenarios': typeof ScenariosIndexRoute
   '/training': typeof TrainingIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
   '/personalities': typeof PersonalitiesRoute
   '/pricing': typeof PricingRoute
+  '/vocal-coach': typeof VocalCoachRoute
+  '/scenarios/$id': typeof ScenariosIdRoute
   '/training/$id': typeof TrainingIdRoute
+  '/scenarios/': typeof ScenariosIndexRoute
   '/training/': typeof TrainingIndexRoute
 }
 export interface FileRouteTypes {
@@ -77,39 +113,62 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/auth'
     | '/personalities'
     | '/pricing'
+    | '/vocal-coach'
+    | '/scenarios/$id'
     | '/training/$id'
+    | '/scenarios/'
     | '/training/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
+    | '/auth'
     | '/personalities'
     | '/pricing'
+    | '/vocal-coach'
+    | '/scenarios/$id'
     | '/training/$id'
+    | '/scenarios'
     | '/training'
   id:
     | '__root__'
     | '/'
     | '/about'
+    | '/auth'
     | '/personalities'
     | '/pricing'
+    | '/vocal-coach'
+    | '/scenarios/$id'
     | '/training/$id'
+    | '/scenarios/'
     | '/training/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AuthRoute: typeof AuthRoute
   PersonalitiesRoute: typeof PersonalitiesRoute
   PricingRoute: typeof PricingRoute
+  VocalCoachRoute: typeof VocalCoachRoute
+  ScenariosIdRoute: typeof ScenariosIdRoute
   TrainingIdRoute: typeof TrainingIdRoute
+  ScenariosIndexRoute: typeof ScenariosIndexRoute
   TrainingIndexRoute: typeof TrainingIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/vocal-coach': {
+      id: '/vocal-coach'
+      path: '/vocal-coach'
+      fullPath: '/vocal-coach'
+      preLoaderRoute: typeof VocalCoachRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
@@ -122,6 +181,13 @@ declare module '@tanstack/react-router' {
       path: '/personalities'
       fullPath: '/personalities'
       preLoaderRoute: typeof PersonalitiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -145,11 +211,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TrainingIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/scenarios/': {
+      id: '/scenarios/'
+      path: '/scenarios'
+      fullPath: '/scenarios/'
+      preLoaderRoute: typeof ScenariosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/training/$id': {
       id: '/training/$id'
       path: '/training/$id'
       fullPath: '/training/$id'
       preLoaderRoute: typeof TrainingIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scenarios/$id': {
+      id: '/scenarios/$id'
+      path: '/scenarios/$id'
+      fullPath: '/scenarios/$id'
+      preLoaderRoute: typeof ScenariosIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -158,9 +238,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AuthRoute: AuthRoute,
   PersonalitiesRoute: PersonalitiesRoute,
   PricingRoute: PricingRoute,
+  VocalCoachRoute: VocalCoachRoute,
+  ScenariosIdRoute: ScenariosIdRoute,
   TrainingIdRoute: TrainingIdRoute,
+  ScenariosIndexRoute: ScenariosIndexRoute,
   TrainingIndexRoute: TrainingIndexRoute,
 }
 export const routeTree = rootRouteImport
