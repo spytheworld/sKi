@@ -49,6 +49,10 @@ function TrainingHub() {
           <Link
             to="/training/$id"
             params={{ id: "skeptic" }}
+            search={{
+              challenge:
+                "Convince the Skeptic that your idea isn't a rerun of something they've already dismissed.",
+            }}
             className="inline-flex h-12 items-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5"
           >
             Take the challenge →

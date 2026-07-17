@@ -1,8 +1,19 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getScenario, type Scenario } from "@/lib/scenarios";
 import { personalities, getPersonality, type Personality } from "@/lib/personalities";
-import { ArrowLeft, ChevronRight, Mic, RotateCcw, Send, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Clock,
+  Loader2,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Timer,
+} from "lucide-react";
+import { generateChatReply, generateSessionReview } from "@/lib/chat-api";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/scenarios/$id")({
   loader: ({ params }) => {
@@ -173,15 +184,29 @@ function generateCoaching(userText: string, scenario: Scenario): string[] {
 const difficultyLabel = (d: number) =>
   ["", "Beginner", "Easy", "Medium", "Hard", "Expert"][d] ?? "?";
 
+const TIMER_OPTIONS = [
+  { label: "3 min", seconds: 180 },
+  { label: "5 min", seconds: 300 },
+  { label: "10 min", seconds: 600 },
+  { label: "15 min", seconds: 900 },
+];
+
+function formatTime(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
 function ScenarioSession() {
   const { scenario } = Route.useLoaderData();
 
-  // Phase: "setup" → picking personality + intensity | "active" → sparring
-  const [phase, setPhase] = useState<"setup" | "active">("setup");
+  // Phase: "setup" → picking personality + intensity + timer | "active" → sparring | "review" → AI coaching
+  const [phase, setPhase] = useState<"setup" | "active" | "review">("setup");
   const [selectedPersonalityId, setSelectedPersonalityId] = useState<string | null>(
     scenario.suggestedPersonalities[0] ?? null,
   );
   const [difficulty, setDifficulty] = useState<number>(scenario.difficulty);
+  const [timerDuration, setTimerDuration] = useState<number>(300); // default 5 min
 
   // Chat state
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -189,6 +214,14 @@ function ScenarioSession() {
   const [thinking, setThinking] = useState(false);
   const [coaching, setCoaching] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Timer state
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Review state
+  const [reviewText, setReviewText] = useState<string>("");
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   const personality = selectedPersonalityId ? getPersonality(selectedPersonalityId) : null;
 
@@ -199,45 +232,123 @@ function ScenarioSession() {
     });
   }, [messages, thinking]);
 
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const requestReview = useCallback(
+    async (finalMessages: Msg[]) => {
+      if (!personality) return;
+      setReviewLoading(true);
+      setPhase("review");
+      try {
+        const response = await generateSessionReview({
+          data: {
+            personalityPrompt: `Name: ${personality.name}\nArchetype: ${personality.archetype}\nBehavior: ${personality.behavior.join(", ")}`,
+            scenarioContext: `Scenario: ${scenario.title}\nSetting: ${scenario.setting}\nObjective: ${scenario.objective}`,
+            intensity: difficulty,
+            messageHistory: finalMessages as { role: "user" | "ai"; text: string }[],
+            timerDuration,
+          },
+        });
+        setReviewText(response.review);
+      } catch (error: unknown) {
+        const errorMessage = error instanceof Error ? error.message : "Failed to generate review.";
+        toast.error(errorMessage);
+        setReviewText(
+          "Unable to generate a review at this time. Please check your API key and try again.",
+        );
+      } finally {
+        setReviewLoading(false);
+      }
+    },
+    [personality, scenario, difficulty, timerDuration],
+  );
+
+  // We keep a ref to messages so the timer callback always sees latest
+  const messagesRef = useRef<Msg[]>(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   const startSession = () => {
     if (!personality) return;
     const opener = `*${personality.name} looks at you. The scene: ${scenario.setting}.*\n\n${personality.opener}`;
-    setMessages([{ role: "ai", text: opener }]);
+    const initialMessages: Msg[] = [{ role: "ai", text: opener }];
+    setMessages(initialMessages);
     setCoaching([
       `Scenario: ${scenario.title}`,
       `Objective: ${scenario.objective}`,
       "Take a breath. Make your opening move.",
     ]);
+    setSecondsLeft(timerDuration);
     setPhase("active");
+
+    // Start countdown
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          // Time's up!
+          if (timerRef.current) clearInterval(timerRef.current);
+          timerRef.current = null;
+          // Trigger review with current messages
+          requestReview(messagesRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
   };
 
-  const send = () => {
+  const send = async () => {
     const text = input.trim();
     if (!text || !personality) return;
+
+    // Add user message immediately
     const nextTurn = messages.filter((m) => m.role === "user").length;
-    setMessages((m) => [...m, { role: "user", text }]);
+    const currentMessages = [...messages, { role: "user", text }];
+    setMessages(currentMessages as { role: "ai" | "user"; text: string }[]);
     setInput("");
     setCoaching(generateCoaching(text, scenario));
     setThinking(true);
-    const delay = 600 + Math.random() * 900;
-    setTimeout(() => {
-      setMessages((m) => [
-        ...m,
-        {
-          role: "ai",
-          text: generateScenarioReply(personality, scenario, text, nextTurn, difficulty),
+
+    try {
+      const response = await generateChatReply({
+        data: {
+          userMessage: text,
+          personalityPrompt: `Name: ${personality.name}\nArchetype: ${personality.archetype}\nBehavior: ${personality.behavior.join(", ")}`,
+          scenarioContext: `Scenario: ${scenario.title}\nSetting: ${scenario.setting}\nObjective: ${scenario.objective}`,
+          intensity: difficulty,
+          messageHistory: messages as { role: "user" | "ai"; text: string }[],
         },
-      ]);
+      });
+
+      setMessages([...currentMessages, { role: "ai", text: response.reply }]);
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to connect to AI. Check backend.";
+      toast.error(errorMessage);
+      // optionally revert the optimistic update or let the user try again
+    } finally {
       setThinking(false);
-    }, delay);
+    }
   };
 
   const reset = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
     setPhase("setup");
     setMessages([]);
     setCoaching([]);
     setInput("");
     setThinking(false);
+    setSecondsLeft(0);
+    setReviewText("");
+    setReviewLoading(false);
   };
 
   const userTurns = messages.filter((m) => m.role === "user").length;
@@ -396,6 +507,31 @@ function ScenarioSession() {
           </div>
         </div>
 
+        {/* Step 4: Timer */}
+        <div className="mt-8">
+          <h2 className="font-display text-2xl">Step 3 — Set the timer</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            How long do you have to convince them? When time runs out, the AI coach reviews your
+            performance.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {TIMER_OPTIONS.map((opt) => (
+              <button
+                key={opt.seconds}
+                onClick={() => setTimerDuration(opt.seconds)}
+                className={`inline-flex items-center gap-2 rounded-2xl border px-5 py-3 text-sm font-medium transition-all ${
+                  timerDuration === opt.seconds
+                    ? "border-primary bg-primary/10 text-primary shadow-sm shadow-primary/10"
+                    : "border-border bg-card hover:border-primary/40 text-muted-foreground"
+                }`}
+              >
+                <Timer className="h-4 w-4" />
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* CTA */}
         <div className="mt-10 flex items-center gap-4">
           <button
@@ -409,7 +545,7 @@ function ScenarioSession() {
           {personality && (
             <span className="text-xs text-muted-foreground">
               Facing <strong className="text-foreground">{personality.name}</strong> at intensity{" "}
-              {difficulty}/5
+              {difficulty}/5 · {TIMER_OPTIONS.find((o) => o.seconds === timerDuration)?.label}
             </span>
           )}
         </div>
@@ -417,7 +553,155 @@ function ScenarioSession() {
     );
   }
 
+  /* ========= REVIEW PHASE ========= */
+  if (phase === "review") {
+    return (
+      <div className="mx-auto max-w-4xl px-6 py-10 md:py-14">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-4">
+            <div
+              className="grid h-14 w-14 place-items-center rounded-2xl font-display text-xl font-bold"
+              style={{
+                backgroundColor: scenario.color,
+                color: "oklch(0.16 0.008 60)",
+              }}
+            >
+              {String(scenario.number).padStart(2, "0")}
+            </div>
+            <div>
+              <div className="font-mono text-xs text-muted-foreground">
+                Session Complete · {personality?.name}
+              </div>
+              <h1 className="font-display text-2xl md:text-3xl">AI Coaching Review</h1>
+              <p className="text-xs text-muted-foreground">
+                {scenario.title} · Intensity {difficulty}/5 ·{" "}
+                {TIMER_OPTIONS.find((o) => o.seconds === timerDuration)?.label}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={reset}
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-px"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Try Again
+            </button>
+            <Link
+              to="/scenarios"
+              className="rounded-full border border-border px-4 py-2.5 text-sm hover:bg-secondary transition"
+            >
+              ← All scenarios
+            </Link>
+          </div>
+        </div>
+
+        {reviewLoading ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-4">
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <div className="text-center">
+              <p className="font-display text-xl">Analyzing your performance…</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The AI coach is reviewing your conversation transcript
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Render the review as styled markdown-ish sections */}
+            <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
+              <div className="prose prose-invert max-w-none text-sm leading-relaxed">
+                {reviewText.split("\n").map((line, i) => {
+                  if (line.startsWith("## ")) {
+                    return (
+                      <h2
+                        key={i}
+                        className="font-display text-xl mt-6 mb-3 text-primary first:mt-0"
+                      >
+                        {line.replace("## ", "")}
+                      </h2>
+                    );
+                  }
+                  if (
+                    line.startsWith("- **Instead of:**") ||
+                    line.startsWith("- **Try:**") ||
+                    line.startsWith("- **Why:**")
+                  ) {
+                    return (
+                      <p
+                        key={i}
+                        className="ml-4 text-foreground/90"
+                        dangerouslySetInnerHTML={{
+                          __html: line
+                            .replace(/\*\*(.*?)\*\*/g, '<strong class="text-primary">$1</strong>')
+                            .replace(/^- /, ""),
+                        }}
+                      />
+                    );
+                  }
+                  if (line.startsWith("- ")) {
+                    return (
+                      <div key={i} className="flex gap-2 ml-2 my-1 text-foreground/85">
+                        <span className="text-primary shrink-0">▸</span>
+                        <span
+                          dangerouslySetInnerHTML={{
+                            __html: line
+                              .replace(/^- /, "")
+                              .replace(
+                                /\*\*(.*?)\*\*/g,
+                                '<strong class="text-foreground">$1</strong>',
+                              )
+                              .replace(/"(.*?)"/g, '<em class="text-primary/80">"$1"</em>'),
+                          }}
+                        />
+                      </div>
+                    );
+                  }
+                  if (line.trim() === "") return <div key={i} className="h-2" />;
+                  return (
+                    <p key={i} className="text-foreground/85 my-1">
+                      {line}
+                    </p>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Transcript collapsible */}
+            <details className="rounded-2xl border border-border bg-card">
+              <summary className="cursor-pointer px-6 py-4 text-sm font-medium text-muted-foreground hover:text-foreground transition">
+                View full conversation transcript ({messages.length} messages)
+              </summary>
+              <div className="border-t border-border px-6 py-4 space-y-3 max-h-80 overflow-y-auto">
+                {messages.map((m, i) => (
+                  <div
+                    key={i}
+                    className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line ${
+                        m.role === "user"
+                          ? "bg-primary/20 text-foreground rounded-br-sm"
+                          : "bg-secondary text-secondary-foreground rounded-bl-sm"
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   /* ========= ACTIVE SPARRING PHASE ========= */
+  const timerPercent = timerDuration > 0 ? (secondsLeft / timerDuration) * 100 : 100;
+  const timerUrgent = secondsLeft <= 30;
+  const timerWarning = secondsLeft <= 60 && secondsLeft > 30;
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:py-14">
       {/* Header */}
@@ -444,6 +728,19 @@ function ScenarioSession() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {/* LIVE TIMER */}
+          <div
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 font-mono text-sm font-bold transition-colors ${
+              timerUrgent
+                ? "bg-rose-500/15 text-rose-400 animate-pulse"
+                : timerWarning
+                  ? "bg-amber-500/15 text-amber-400"
+                  : "bg-primary/10 text-primary"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {formatTime(secondsLeft)}
+          </div>
           <button
             onClick={reset}
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary transition"
@@ -457,6 +754,16 @@ function ScenarioSession() {
             ← All scenarios
           </Link>
         </div>
+      </div>
+
+      {/* Timer progress bar */}
+      <div className="mt-4 h-1 w-full rounded-full bg-border overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-1000 ease-linear ${
+            timerUrgent ? "bg-rose-500" : timerWarning ? "bg-amber-500" : "bg-primary"
+          }`}
+          style={{ width: `${timerPercent}%` }}
+        />
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -548,6 +855,16 @@ function ScenarioSession() {
                 <div className="font-display text-2xl">
                   {difficulty}
                   <span className="text-muted-foreground text-base">/5</span>
+                </div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-xs text-muted-foreground">Time left</div>
+                <div
+                  className={`font-display text-2xl ${
+                    timerUrgent ? "text-rose-400" : timerWarning ? "text-amber-400" : ""
+                  }`}
+                >
+                  {formatTime(secondsLeft)}
                 </div>
               </div>
             </div>

@@ -1,8 +1,18 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getPersonality, type Personality } from "@/lib/personalities";
+import { generateChatReply, generateSessionReview } from "@/lib/chat-api";
+import { toast } from "sonner";
+import { Clock, Loader2, RotateCcw, Timer } from "lucide-react";
+
+import { z } from "zod";
+
+const chatSearchSchema = z.object({
+  challenge: z.string().optional(),
+});
 
 export const Route = createFileRoute("/training/$id")({
+  validateSearch: chatSearchSchema,
   loader: ({ params }) => {
     const p = getPersonality(params.id);
     if (!p) throw notFound();
@@ -146,40 +156,434 @@ function generateCoaching(userText: string): string[] {
   return tips;
 }
 
+/* ---------- Timer + Session ---------- */
+
+const TIMER_OPTIONS = [
+  { label: "3 min", seconds: 180 },
+  { label: "5 min", seconds: 300 },
+  { label: "10 min", seconds: 600 },
+  { label: "15 min", seconds: 900 },
+];
+
+function formatTime(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
 function TrainingSession() {
   const { personality } = Route.useLoaderData();
-  const [messages, setMessages] = useState<Msg[]>([{ role: "ai", text: personality.opener }]);
+  const { challenge } = Route.useSearch();
+
+  // Phase: "setup" → pick timer | "active" → sparring | "review" → AI coaching
+  const [phase, setPhase] = useState<"setup" | "active" | "review">("setup");
+  const [timerDuration, setTimerDuration] = useState<number>(300); // default 5 min
+
+  // Chat state
+  const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [coaching, setCoaching] = useState<string[]>(["Waiting for your first move…"]);
+  const [coaching, setCoaching] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState<number>(personality.difficulty);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Timer state
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [sessionEnded, setSessionEnded] = useState(false);
+
+  // Review state
+  const [reviewText, setReviewText] = useState<string>("");
+  const [reviewLoading, setReviewLoading] = useState(false);
+
+  // Keep a ref to messages for the timer callback
+  const messagesRef = useRef<Msg[]>(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, thinking]);
 
-  const send = () => {
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const requestReview = useCallback(
+    async (finalMessages: Msg[]) => {
+      setReviewLoading(true);
+      setPhase("review");
+      try {
+        const response = await generateSessionReview({
+          data: {
+            personalityPrompt: `Name: ${personality.name}\nArchetype: ${personality.archetype}\nBehavior: ${personality.behavior.join(", ")}`,
+            scenarioContext: challenge
+              ? `Challenge objective: ${challenge}`
+              : `Free sparring session with ${personality.name}. The user is practicing conversational skills against the "${personality.archetype}" archetype.`,
+            intensity: difficulty,
+            messageHistory: finalMessages as { role: "user" | "ai"; text: string }[],
+            timerDuration,
+          },
+        });
+        setReviewText(response.review);
+      } catch (error: unknown) {
+        const errorMessage = error instanceof Error ? error.message : "Failed to generate review.";
+        toast.error(errorMessage);
+        setReviewText(
+          "Unable to generate a review at this time. Please check your API key and try again.",
+        );
+      } finally {
+        setReviewLoading(false);
+      }
+    },
+    [personality, difficulty, timerDuration, challenge],
+  );
+
+  const startSession = () => {
+    const opener = personality.opener;
+    setMessages([{ role: "ai", text: opener }]);
+    setCoaching(["Waiting for your first move…"]);
+    setSecondsLeft(timerDuration);
+    setSessionEnded(false);
+    setPhase("active");
+
+    // Start countdown
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          timerRef.current = null;
+          setSessionEnded(true);
+          requestReview(messagesRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const send = async () => {
     const text = input.trim();
-    if (!text) return;
-    const nextTurn = messages.filter((m) => m.role === "user").length;
-    setMessages((m) => [...m, { role: "user", text }]);
+    if (!text || sessionEnded) return;
+
+    const currentMessages = [...messages, { role: "user" as const, text }];
+    setMessages(currentMessages);
     setInput("");
     setCoaching(generateCoaching(text));
     setThinking(true);
-    const delay = 600 + Math.random() * 900;
-    setTimeout(() => {
-      setMessages((m) => [...m, { role: "ai", text: generateReply(personality, text, nextTurn) }]);
+
+    try {
+      const response = await generateChatReply({
+        data: {
+          userMessage: text,
+          personalityPrompt: `Name: ${personality.name}\nArchetype: ${personality.archetype}\nBehavior: ${personality.behavior.join(", ")}`,
+          scenarioContext: challenge || "General free-form sparring.",
+          intensity: difficulty,
+          messageHistory: messages as { role: "user" | "ai"; text: string }[],
+        },
+      });
+
+      setMessages([...currentMessages, { role: "ai", text: response.reply }]);
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to connect to AI. Check backend.";
+      toast.error(errorMessage);
+    } finally {
       setThinking(false);
-    }, delay);
+    }
   };
 
   const reset = () => {
-    setMessages([{ role: "ai", text: personality.opener }]);
-    setCoaching(["Fresh round. Take a breath."]);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+    setPhase("setup");
+    setMessages([]);
+    setCoaching([]);
+    setInput("");
+    setThinking(false);
+    setSecondsLeft(0);
+    setSessionEnded(false);
+    setReviewText("");
+    setReviewLoading(false);
   };
 
   const userTurns = messages.filter((m) => m.role === "user").length;
+
+  /* ========= SETUP PHASE ========= */
+  if (phase === "setup") {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-10 md:py-14">
+        <Link
+          to="/training"
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition mb-6"
+        >
+          ← Back to Training
+        </Link>
+
+        {/* Challenge prompt block if arriving from daily challenge */}
+        {challenge && (
+          <div className="mb-6 rounded-3xl border border-primary/40 bg-primary/5 p-6 md:p-8">
+            <div className="text-[10px] uppercase tracking-widest text-primary font-semibold font-mono mb-2">
+              Active Challenge Scenario
+            </div>
+            <p className="font-display text-2xl leading-snug text-foreground">{challenge}</p>
+          </div>
+        )}
+
+        {/* Personality card */}
+        <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
+          <div className="flex items-center gap-4">
+            <div
+              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl font-display text-2xl font-bold"
+              style={{ backgroundColor: personality.color, color: "oklch(0.16 0.008 60)" }}
+            >
+              {personality.name.replace("The ", "").charAt(0)}
+            </div>
+            <div>
+              <div className="font-mono text-xs text-muted-foreground">
+                #{String(personality.number).padStart(2, "0")} · Free Spar
+              </div>
+              <h1 className="font-display text-3xl">{personality.name}</h1>
+              <p className="text-xs italic text-muted-foreground">"{personality.archetype}"</p>
+            </div>
+          </div>
+
+          {/* Personality description */}
+          <div className="mt-5 rounded-2xl border border-border/50 bg-background/50 p-5">
+            <div className="text-[10px] uppercase tracking-widest text-primary font-semibold font-mono mb-2">
+              Who you're facing
+            </div>
+            <p className="text-sm text-foreground/90 leading-relaxed">
+              {personality.name} is a <strong>{personality.archetype.toLowerCase()}</strong>.{" "}
+              {personality.emotion}. Difficulty level: {personality.difficulty}/5.
+            </p>
+            <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {personality.behavior.map((b: string, i: number) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="text-primary">—</span> {b}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Skills */}
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {personality.skills.map((s: string) => (
+              <span
+                key={s}
+                className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Timer selection */}
+        <div className="mt-8">
+          <h2 className="font-display text-2xl">Set the session timer</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            How long do you want to spar? When time runs out, the AI coach reviews your performance.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {TIMER_OPTIONS.map((opt) => (
+              <button
+                key={opt.seconds}
+                onClick={() => setTimerDuration(opt.seconds)}
+                className={`inline-flex items-center gap-2 rounded-2xl border px-5 py-3 text-sm font-medium transition-all ${
+                  timerDuration === opt.seconds
+                    ? "border-primary bg-primary/10 text-primary shadow-sm shadow-primary/10"
+                    : "border-border bg-card hover:border-primary/40 text-muted-foreground"
+                }`}
+              >
+                <Timer className="h-4 w-4" />
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Intensity */}
+        <div className="mt-8">
+          <h2 className="font-display text-2xl">Set the intensity</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Higher intensity means shorter patience, colder responses, and harder pushback.
+          </p>
+          <div className="mt-4 flex items-center gap-4">
+            <input
+              type="range"
+              min={1}
+              max={5}
+              value={difficulty}
+              onChange={(e) => setDifficulty(Number(e.target.value))}
+              className="w-64 accent-[oklch(0.72_0.19_42)]"
+            />
+            <span className="font-display text-3xl">{difficulty}</span>
+            <span className="text-xs text-muted-foreground">/5</span>
+          </div>
+        </div>
+
+        {/* Start */}
+        <div className="mt-10">
+          <button
+            onClick={startSession}
+            className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-8 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-px"
+          >
+            Start Sparring · {TIMER_OPTIONS.find((o) => o.seconds === timerDuration)?.label}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ========= REVIEW PHASE ========= */
+  if (phase === "review") {
+    return (
+      <div className="mx-auto max-w-4xl px-6 py-10 md:py-14">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-4">
+            <div
+              className="grid h-14 w-14 place-items-center rounded-2xl font-display text-2xl font-bold"
+              style={{ backgroundColor: personality.color, color: "oklch(0.16 0.008 60)" }}
+            >
+              {personality.name.replace("The ", "").charAt(0)}
+            </div>
+            <div>
+              <div className="font-mono text-xs text-muted-foreground">
+                Session Complete · {personality.name}
+              </div>
+              <h1 className="font-display text-2xl md:text-3xl">AI Coaching Review</h1>
+              <p className="text-xs text-muted-foreground">
+                Intensity {difficulty}/5 ·{" "}
+                {TIMER_OPTIONS.find((o) => o.seconds === timerDuration)?.label}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={reset}
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-px"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Try Again
+            </button>
+            <Link
+              to="/training"
+              className="rounded-full border border-border px-4 py-2.5 text-sm hover:bg-secondary transition"
+            >
+              ← All personalities
+            </Link>
+          </div>
+        </div>
+
+        {reviewLoading ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-4">
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <div className="text-center">
+              <p className="font-display text-xl">Analyzing your performance…</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The AI coach is reviewing your conversation transcript
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
+              <div className="prose prose-invert max-w-none text-sm leading-relaxed">
+                {reviewText.split("\n").map((line, i) => {
+                  if (line.startsWith("## ")) {
+                    return (
+                      <h2
+                        key={i}
+                        className="font-display text-xl mt-6 mb-3 text-primary first:mt-0"
+                      >
+                        {line.replace("## ", "")}
+                      </h2>
+                    );
+                  }
+                  if (
+                    line.startsWith("- **Instead of:**") ||
+                    line.startsWith("- **Try:**") ||
+                    line.startsWith("- **Why:**")
+                  ) {
+                    return (
+                      <p
+                        key={i}
+                        className="ml-4 text-foreground/90"
+                        dangerouslySetInnerHTML={{
+                          __html: line
+                            .replace(/\*\*(.*?)\*\*/g, '<strong class="text-primary">$1</strong>')
+                            .replace(/^- /, ""),
+                        }}
+                      />
+                    );
+                  }
+                  if (line.startsWith("- ")) {
+                    return (
+                      <div key={i} className="flex gap-2 ml-2 my-1 text-foreground/85">
+                        <span className="text-primary shrink-0">▸</span>
+                        <span
+                          dangerouslySetInnerHTML={{
+                            __html: line
+                              .replace(/^- /, "")
+                              .replace(
+                                /\*\*(.*?)\*\*/g,
+                                '<strong class="text-foreground">$1</strong>',
+                              )
+                              .replace(/"(.*?)"/g, '<em class="text-primary/80">"$1"</em>'),
+                          }}
+                        />
+                      </div>
+                    );
+                  }
+                  if (line.trim() === "") return <div key={i} className="h-2" />;
+                  return (
+                    <p key={i} className="text-foreground/85 my-1">
+                      {line}
+                    </p>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Transcript collapsible */}
+            <details className="rounded-2xl border border-border bg-card">
+              <summary className="cursor-pointer px-6 py-4 text-sm font-medium text-muted-foreground hover:text-foreground transition">
+                View full conversation transcript ({messages.length} messages)
+              </summary>
+              <div className="border-t border-border px-6 py-4 space-y-3 max-h-80 overflow-y-auto">
+                {messages.map((m, i) => (
+                  <div
+                    key={i}
+                    className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line ${
+                        m.role === "user"
+                          ? "bg-primary/20 text-foreground rounded-br-sm"
+                          : "bg-secondary text-secondary-foreground rounded-bl-sm"
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /* ========= ACTIVE SPARRING PHASE ========= */
+  const timerPercent = timerDuration > 0 ? (secondsLeft / timerDuration) * 100 : 100;
+  const timerUrgent = secondsLeft <= 30;
+  const timerWarning = secondsLeft <= 60 && secondsLeft > 30;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:py-14">
@@ -201,6 +605,19 @@ function TrainingSession() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {/* LIVE TIMER */}
+          <div
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 font-mono text-sm font-bold transition-colors ${
+              timerUrgent
+                ? "bg-rose-500/15 text-rose-400 animate-pulse"
+                : timerWarning
+                  ? "bg-amber-500/15 text-amber-400"
+                  : "bg-primary/10 text-primary"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {formatTime(secondsLeft)}
+          </div>
           <Link to="/training" className="rounded-full border border-border px-4 py-2 text-xs">
             ← All personalities
           </Link>
@@ -210,9 +627,50 @@ function TrainingSession() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
+      {/* Timer progress bar */}
+      <div className="mt-4 h-1 w-full rounded-full bg-border overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-1000 ease-linear ${
+            timerUrgent ? "bg-rose-500" : timerWarning ? "bg-amber-500" : "bg-primary"
+          }`}
+          style={{ width: `${timerPercent}%` }}
+        />
+      </div>
+
+      {/* Personality briefing banner */}
+      <div className="mt-6 rounded-2xl border border-border/50 bg-card/50 px-5 py-4 flex items-start gap-4">
+        <div
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl font-display text-sm font-bold mt-0.5"
+          style={{ backgroundColor: personality.color, color: "oklch(0.16 0.008 60)" }}
+        >
+          {personality.name.replace("The ", "").charAt(0)}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[10px] uppercase tracking-widest text-primary font-semibold font-mono mb-1">
+            {challenge ? "Challenge Objective" : `Sparring with ${personality.name}`}
+          </div>
+          {challenge ? (
+            <p className="text-sm text-foreground font-medium leading-relaxed">{challenge}</p>
+          ) : (
+            <p className="text-sm text-foreground/80 leading-relaxed">
+              <strong className="text-foreground">{personality.archetype}</strong> ·{" "}
+              {personality.emotion} · Intensity {difficulty}/5
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <span className="rounded-full border border-border bg-background/50 px-2 py-0.5 text-[10px] text-muted-foreground">
+              Opponent: {personality.name} ({personality.archetype})
+            </span>
+            <span className="rounded-full border border-border bg-background/50 px-2 py-0.5 text-[10px] text-muted-foreground">
+              Intensity: {difficulty}/5
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         {/* CHAT */}
-        <div className="flex h-[70vh] min-h-[540px] flex-col overflow-hidden rounded-3xl border border-border bg-card">
+        <div className="flex h-[65vh] min-h-[480px] flex-col overflow-hidden rounded-3xl border border-border bg-card">
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-6">
             {messages.map((m, i) => (
               <div
@@ -242,32 +700,43 @@ function TrainingSession() {
               </div>
             )}
           </div>
+
+          {/* Chat input — disabled when session ended */}
           <div className="border-t border-border bg-background/40 p-4">
-            <div className="flex gap-2">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-                placeholder={`Reply to ${personality.name}…`}
-                rows={2}
-                className="flex-1 resize-none rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary"
-              />
-              <button
-                onClick={send}
-                disabled={!input.trim() || thinking}
-                className="rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-40"
-              >
-                Send
-              </button>
-            </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
-              Enter to send · Shift+Enter for newline
-            </div>
+            {sessionEnded ? (
+              <div className="text-center py-3 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4 inline-block mr-1.5 text-rose-400" />
+                Time's up! Generating your coaching review…
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-2">
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        send();
+                      }
+                    }}
+                    placeholder={`Reply to ${personality.name}…`}
+                    rows={2}
+                    className="flex-1 resize-none rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary"
+                  />
+                  <button
+                    onClick={send}
+                    disabled={!input.trim() || thinking}
+                    className="rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-40"
+                  >
+                    Send
+                  </button>
+                </div>
+                <div className="mt-2 text-[11px] text-muted-foreground">
+                  Enter to send · Shift+Enter for newline
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -293,23 +762,22 @@ function TrainingSession() {
                 <div className="font-display text-2xl">{userTurns}</div>
               </div>
               <div>
-                <div className="text-xs text-muted-foreground">Difficulty</div>
+                <div className="text-xs text-muted-foreground">Intensity</div>
                 <div className="font-display text-2xl">
                   {difficulty}
                   <span className="text-muted-foreground text-base">/5</span>
                 </div>
               </div>
-            </div>
-            <div className="mt-4">
-              <label className="text-xs text-muted-foreground">Adjust intensity</label>
-              <input
-                type="range"
-                min={1}
-                max={5}
-                value={difficulty}
-                onChange={(e) => setDifficulty(Number(e.target.value))}
-                className="mt-1 w-full accent-[oklch(0.72_0.19_42)]"
-              />
+              <div className="col-span-2">
+                <div className="text-xs text-muted-foreground">Time left</div>
+                <div
+                  className={`font-display text-2xl ${
+                    timerUrgent ? "text-rose-400" : timerWarning ? "text-amber-400" : ""
+                  }`}
+                >
+                  {formatTime(secondsLeft)}
+                </div>
+              </div>
             </div>
           </div>
 
